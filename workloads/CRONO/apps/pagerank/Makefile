@@ -1,5 +1,5 @@
 
-TRGS = pagerank pagerank_lock
+TRGS = pagerank pagerank_lock pagerank_regroup
 
 LIBS += -lpthread -lrt
 
@@ -10,6 +10,8 @@ all: $(TRGS)
 
 pagerank: pagerank.cc
 pagerank_lock: pagerank_lock.cc
+pagerank_regroup: pagerank_regroup.cc
+pagerank_prefetch: pagerank_prefetch.cc
 
 clean:
 	rm -f $(TRGS) *.o *.dot
@@ -17,3 +19,5 @@ clean:
 
 %: %.cc ;
 	$(CXX) $(CXXFLAGS) $< -o $@ $(LIBS)
+
+
