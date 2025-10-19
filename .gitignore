@@ -1,3 +1,4 @@
-simulator/
+simulator/*
 !simulator/command_files/
+!simulator/command_files/**
 workloads/hpcg
