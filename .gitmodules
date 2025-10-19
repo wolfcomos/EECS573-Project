@@ -1,0 +1,3 @@
+[submodule "workloads/CRONO"]
+	path = workloads/CRONO
+	url = https://github.com/masabahmad/CRONO.git
