@@ -220,6 +220,7 @@ void* do_work(void* args) {
     }
     
     pthread_barrier_wait(arg->barrier);
+    zsim_roi_begin();
     
     // Process nodes using work-stealing pattern
     while (true) {
