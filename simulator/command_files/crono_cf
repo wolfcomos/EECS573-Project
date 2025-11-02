@@ -1,1 +1,4 @@
-CRONO,PageRank,do_work,PIM_ROOT/CRONO/apps/pagerank/pagerank_regroup 0 1 10000 10000
+CRONO,PageRank,do_work,PIM_ROOT/CRONO/apps/pagerank/pagerank 0 4 10 10
+CRONO,PageRank,do_work,PIM_ROOT/CRONO/apps/pagerank/pagerank_regroup 0 4 10 10
+CRONO,BFS,do_work,PIM_ROOT/CRONO/apps/bfs/bfs 0 4 10 10
+CRONO,BFS,do_work,PIM_ROOT/CRONO/apps/bfs/bfs_alt 0 4 10 10
