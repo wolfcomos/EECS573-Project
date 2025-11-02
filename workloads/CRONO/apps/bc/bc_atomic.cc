@@ -17,12 +17,14 @@
 #include <time.h>
 #include <sys/timeb.h>
 #include <immintrin.h>
+#include "zsim_hooks.h"
 
 #define MAX            100000000
 #define INT_MAX        100000000
 #define BILLION        1E9
 #define CACHE_LINE     64
 #define PREFETCH_DIST  8
+
 
 // Cache-aligned thread-local data
 struct alignas(CACHE_LINE) ThreadLocal {
@@ -144,6 +146,9 @@ void bellman_ford_optimized(int source, int* D, int* Q, int* sigma_local,
     for (int iter = 0; iter < N - 1; iter++) {
         bool changed = false;
         
+        // ADDED: Begin PIM function for edge relaxation
+        zsim_PIM_function_begin();
+        
         for (int v = 0; v < N; v++) {
             // Prefetch next vertex
             if (v + PREFETCH_DIST < N) {
@@ -180,6 +185,9 @@ void bellman_ford_optimized(int source, int* D, int* Q, int* sigma_local,
             
             Q[v] = 0;
         }
+        
+        // ADDED: End PIM function for edge relaxation
+        zsim_PIM_function_end();
         
         // Early termination if no changes
         if (!changed) break;
@@ -233,6 +241,9 @@ void* do_work(void* args) {
     
     pthread_barrier_wait(arg->barrier);
     
+    // ADDED: Begin PIM function for sigma aggregation
+    zsim_PIM_function_begin();
+    
     // Aggregate sigma values (parallel reduction)
     for (int j = start; j < stop; j++) {
         // Prefetch ahead
@@ -251,10 +262,16 @@ void* do_work(void* args) {
         }
     }
     
+    // ADDED: End PIM function for sigma aggregation
+    zsim_PIM_function_end();
+    
     pthread_barrier_wait(arg->barrier);
     
     // Master thread computes centralities
     if (tid == 0) {
+        // ADDED: Begin PIM function for centrality calculation
+        zsim_PIM_function_begin();
+        
         for (int j = 0; j < N; j++) {
             // Prefetch ahead
             if (j + PREFETCH_DIST < N) {
@@ -269,6 +286,9 @@ void* do_work(void* args) {
                 state->delta[j] = state->delta[j] + (div * (state->delta[N - j - 1] + 1));
             }
         }
+        
+        // ADDED: End PIM function for centrality calculation
+        zsim_PIM_function_end();
     }
     
     pthread_barrier_wait(arg->barrier);
@@ -281,11 +301,13 @@ void* do_work(void* args) {
 
 // Initialize random graph
 void init_weights(int N, int DEG, int** W, int** W_index) {
-    // Initialize to -1
+    // ADDED: Begin PIM function for graph initialization
+    zsim_PIM_function_begin();
+    
+    // Initialize to -1 (vectorizable)
     for (int i = 0; i < N; i++) {
-        for (int j = 0; j < DEG; j++) {
-            W_index[i][j] = -1;
-        }
+        // OPTIMIZED: Use memset for faster initialization
+        memset(W_index[i], -1, DEG * sizeof(int));
     }
     
     // Populate index array
@@ -313,6 +335,12 @@ void init_weights(int N, int DEG, int** W, int** W_index) {
     
     // Populate cost array
     for (int i = 0; i < N; i++) {
+        // OPTIMIZED: Prefetch next row for better cache performance
+        if (i + PREFETCH_DIST < N) {
+            prefetch_write(W_index[i + PREFETCH_DIST]);
+            prefetch_write(W[i + PREFETCH_DIST]);
+        }
+        
         for (int j = 0; j < DEG; j++) {
             double v = drand48();
             if (W_index[i][j] == i) {
@@ -322,6 +350,9 @@ void init_weights(int N, int DEG, int** W, int** W_index) {
             }
         }
     }
+    
+    // ADDED: End PIM function for graph initialization
+    zsim_PIM_function_end();
 }
 
 int main(int argc, char** argv) {
@@ -471,3 +502,9 @@ int main(int argc, char** argv) {
     
     return 0;
 }
+
+
+
+
+
+
