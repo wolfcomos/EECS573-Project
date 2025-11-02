@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys/timeb.h>
 #include <string.h>
-#include <chrono>
+// #include <chrono>
 #include <iostream>
 #include "zsim_hooks.h"
 
@@ -13,8 +13,8 @@
 #define INT_MAX        100000000
 #define BILLION 1E9
 
-using Clock = std::chrono::high_resolution_clock;
-using Period = Clock::period;
+// using Clock = std::chrono::high_resolution_clock;
+// using Period = Clock::period;
 
 //Thread Structure
 typedef struct
@@ -57,7 +57,7 @@ void init_weights(int N, int DEG, double** W, int** W_index);
 //Primary Parallel Function
 void* do_work(void* args)
 {
-  auto kernel_start = std::chrono::high_resolution_clock::now();
+//   auto kernel_start = std::chrono::high_resolution_clock::now();
    volatile thread_arg_t* arg = (thread_arg_t*) args;
    int tid                    = arg->tid;
    double* PR                 = arg->PR;
@@ -82,9 +82,12 @@ void* do_work(void* args)
    //Barrier before starting work
    pthread_barrier_wait(arg->barrier);
 
-  double total_regrouping_time = 0;
-  double total_execution_time = 0;
-  double total_time = 0;
+   zsim_roi_begin();
+
+
+//   double total_regrouping_time = 0;
+//   double total_execution_time = 0;
+//   double total_time = 0;
    while(iterations>0)
    {
       if(tid==0)
@@ -114,13 +117,12 @@ void* do_work(void* args)
       {
          if(exist[v]==1)   //if vertex exists
          {
-            auto start = std::chrono::high_resolution_clock::now();
+            // auto start = std::chrono::high_resolution_clock::now();
             pgtmp[v] = r;//dp + (r)/N_real;     //dangling pointer usage commented out
             //printf("\n pgtmp:%f test:%d",pgtmp[uu],test[uu]);
-            auto regrouping_start = std::chrono::high_resolution_clock::now();
-            double* regrouped = new double[2048];
+            // auto regrouping_start = std::chrono::high_resolution_clock::now();
+            double* regrouped = new double[test[v] * 2];
             // int* regrouped_outlinks = new int[1024];
-            zsim_roi_begin();
             zsim_PIM_function_begin();
             for(int j=0;j<test[v];j++)
             {
@@ -128,8 +130,7 @@ void* do_work(void* args)
                regrouped[j+1] = outlinks[W_index[v][j]];
             }
             zsim_PIM_function_end();
-            zsim_roi_end();
-            auto regrouping_end = std::chrono::high_resolution_clock::now();
+            // auto regrouping_end = std::chrono::high_resolution_clock::now();
             for(int j=0;j<test[v];j++)
             {
                //if inlink
@@ -137,15 +138,15 @@ void* do_work(void* args)
                pgtmp[v] = pgtmp[v] + (d*regrouped[j]/regrouped[j+1]);  //replace d with dp if dangling PRs required
             }
 
-            auto end = std::chrono::high_resolution_clock::now();
+            // auto end = std::chrono::high_resolution_clock::now();
 
             // Calculate the elapsed time in milliseconds
-            std::chrono::duration<double> roi_time = end - start;
-            std::chrono::duration<double> regrouping_time = regrouping_end - regrouping_start;
-            std::chrono::duration<double> execution_time = end - start - regrouping_time;
-            total_regrouping_time += regrouping_time.count();
-            total_execution_time += execution_time.count();
-            total_time += roi_time.count();
+            // std::chrono::duration<double> roi_time = end - start;
+            // std::chrono::duration<double> regrouping_time = regrouping_end - regrouping_start;
+            // std::chrono::duration<double> execution_time = end - start - regrouping_time;
+            // total_regrouping_time += regrouping_time.count();
+            // total_execution_time += execution_time.count();
+            // total_time += roi_time.count();
             delete[] regrouped;
           
          }
@@ -169,16 +170,18 @@ void* do_work(void* args)
       pthread_barrier_wait(arg->barrier);
       iterations--;
    }
-   auto kernel_end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double> kernel_time = kernel_end - kernel_start;
-    double kernel_time_seconds = kernel_time.count();
-    std::cout << std::endl << "Total Regrouping Time: " << total_regrouping_time << " seconds" << std::endl;
-    std::cout << "Total Execution Time: " << kernel_time_seconds - total_regrouping_time << " seconds" << std::endl;
-    std::cout << "Total ROI Time: " << total_time << " seconds" << std::endl;
-    double seconds_per_tick = static_cast<double>(Period::num) / Period::den;
+   // auto kernel_end = std::chrono::high_resolution_clock::now();
+   //  std::chrono::duration<double> kernel_time = kernel_end - kernel_start;
+   //  double kernel_time_seconds = kernel_time.count();
+   //  std::cout << std::endl << "Total Regrouping Time: " << total_regrouping_time << " seconds" << std::endl;
+   //  std::cout << "Total Execution Time: " << kernel_time_seconds - total_regrouping_time << " seconds" << std::endl;
+   //  std::cout << "Total ROI Time: " << total_time << " seconds" << std::endl;
+   //  double seconds_per_tick = static_cast<double>(Period::num) / Period::den;
 
-    std::cout << "Unit of Time: " << seconds_per_tick << " seconds\n";
+   //  std::cout << "Unit of Time: " << seconds_per_tick << " seconds\n";
    //printf("\n %d %d",tid,terminate);
+   zsim_roi_end();
+
    return NULL;
 }
 
