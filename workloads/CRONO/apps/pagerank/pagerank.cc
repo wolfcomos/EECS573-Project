@@ -5,6 +5,7 @@
 #include <time.h>
 #include <sys/timeb.h>
 #include <string.h>
+#include "zsim_hooks.h"
 
 #define MAX            100000000
 #define INT_MAX        100000000
@@ -75,6 +76,9 @@ void* do_work(void* args)
    //Barrier before starting work
    pthread_barrier_wait(arg->barrier);
 
+   zsim_roi_begin();
+
+
    while(iterations>0)
    {
       if(tid==0)
@@ -133,6 +137,8 @@ void* do_work(void* args)
       pthread_barrier_wait(arg->barrier);
       iterations--;
    }
+
+   zsim_roi_end();
 
    //printf("\n %d %d",tid,terminate);
    return NULL;
