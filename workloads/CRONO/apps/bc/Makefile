@@ -1,5 +1,5 @@
 
-TRGS = bc bc_non_partitioned
+TRGS = bc bc_non_partitioned bc_atomic
 
 LIBS += -lpthread -lrt
 
@@ -14,6 +14,7 @@ all: $(TRGS)
 
 bc: bc.cc
 bc_non_partitioned: bc_non_partitioned.cc
+bc_atomic: bc_atomic.cc
 
 ##boost_dijk_real: boost_dijk_real.cc
 
