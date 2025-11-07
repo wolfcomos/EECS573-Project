@@ -10,6 +10,7 @@
 //#include "carbon_user.h"     /* For the Graphite Simulator*/
 #include <time.h>
 #include <sys/timeb.h>
+#include "zsim_hooks.h"
 
 #define MAX            100000000
 #define INT_MAX        100000000
@@ -86,6 +87,8 @@ void* do_work(void* args)
 
    pthread_barrier_wait(arg->barrier_total);
 
+   zsim_roi_begin();
+
    while(terminate==0)
    {   
       for(v=start;v<stop;v++)
@@ -133,6 +136,8 @@ void* do_work(void* args)
    }
    //printf("\n %d %d",tid,terminate);
    pthread_barrier_wait(arg->barrier_total);
+
+   zsim_roi_end();
 
    return NULL;
 }

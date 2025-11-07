@@ -10,6 +10,7 @@
 //#include "carbon_user.h"  /*For the Graphite Simulator*/
 #include <time.h>
 #include <sys/timeb.h>
+#include "zsim_hooks.h"
 
 #define MAX            100000000
 #define INT_MAX        100000000
@@ -60,6 +61,7 @@ pthread_t   thread_handle[1024];   //MAX threads and pthread handlers
 //Primary Parallel Function
 void* do_work(void* args)
 {
+   zsim_roi_begin();
    volatile thread_arg_t* arg = (thread_arg_t*) args;
 
    int tid                  = arg->tid;
@@ -170,7 +172,7 @@ void* do_work(void* args)
    }
 
    pthread_barrier_wait(arg->barrier_total);	
-
+   zsim_roi_end();
    return NULL;
 }
 
