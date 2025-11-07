@@ -25,7 +25,6 @@
 #define CACHE_LINE     64
 #define PREFETCH_DIST  8
 
-
 // Cache-aligned thread-local data
 struct alignas(CACHE_LINE) ThreadLocal {
     int tid;
@@ -46,9 +45,9 @@ struct CompactGraph {
 
 // SOA layout for better cache utilization
 struct ComputeState {
-    int**    sigma;        // Shortest paths passing through each vertex
-    int*     avg;          // Average shortest paths
-    double*  delta;        // Betweenness centralities
+    int**    sigma;      // Shortest paths passing through each vertex
+    int*     avg;        // Average shortest paths
+    double*  delta;      // Betweenness centralities
     int      N;
     int      P;
 };
@@ -72,8 +71,79 @@ inline void prefetch_write(void* addr) {
     _mm_prefetch((const char*)addr, _MM_HINT_T0);
 }
 
-// Build compact graph from 2D arrays
+// Initialize single-source distances
+void initialize_single_source(int* D, int* Q, int source, int N) {
+    // Vectorizable initialization
+    for (int i = 0; i < N; i++) {
+        D[i] = INT_MAX;
+        Q[i] = 1;
+    }
+    D[source] = 0;
+}
+
+/* ===================== 图初始化（PIM 标注） ===================== */
+
+void init_weights(int N, int DEG, int** W, int** W_index) {
+    // PIM-BEGIN: 图初始化阶段
+    zsim_PIM_function_begin();
+
+    // Initialize to -1 (vectorizable)
+    for (int i = 0; i < N; i++) {
+        // OPTIMIZED: Use memset for faster initialization
+        memset(W_index[i], -1, DEG * sizeof(int));
+    }
+
+    // Populate index array
+    for (int i = 0; i < N; i++) {
+        int last = 0;
+        for (int j = 0; j < DEG; j++) {
+            if (W_index[i][j] == -1) {
+                int neighbor = i + j;
+                if (neighbor > last && neighbor < N) {
+                    W_index[i][j] = neighbor;
+                    last = neighbor;
+                } else if (last < N - 1) {
+                    W_index[i][j] = last + 1;
+                    last = W_index[i][j];
+                }
+            } else {
+                last = W_index[i][j];
+            }
+
+            if (W_index[i][j] >= N) {
+                W_index[i][j] = N - 1;
+            }
+        }
+    }
+
+    // Populate cost array
+    for (int i = 0; i < N; i++) {
+        // OPTIMIZED: Prefetch next row for better cache performance
+        if (i + PREFETCH_DIST < N) {
+            prefetch_write(W_index[i + PREFETCH_DIST]);
+            prefetch_write(W[i + PREFETCH_DIST]);
+        }
+
+        for (int j = 0; j < DEG; j++) {
+            double v = drand48();
+            if (W_index[i][j] == i) {
+                W[i][j] = 0;
+            } else {
+                W[i][j] = (int)(v * 10) + 1;
+            }
+        }
+    }
+
+    // PIM-END: 图初始化阶段
+    zsim_PIM_function_end();
+}
+
+/* ===================== CSR 构建（PIM 标注） ===================== */
+
 CompactGraph* build_compact_graph(int N, int DEG, int** W, int** W_index) {
+    // PIM-BEGIN: CSR 构建阶段
+    zsim_PIM_function_begin();
+
     CompactGraph* graph = (CompactGraph*)malloc(sizeof(CompactGraph));
     
     // Count valid edges
@@ -117,20 +187,15 @@ CompactGraph* build_compact_graph(int N, int DEG, int** W, int** W_index) {
     graph->num_vertices = N;
     graph->num_edges = total_edges;
     graph->degree = DEG;
+
+    // PIM-END: CSR 构建阶段
+    zsim_PIM_function_end();
     
     printf("Compact graph built: %d vertices, %d edges\n", N, total_edges);
     return graph;
 }
 
-// Initialize single-source distances
-void initialize_single_source(int* D, int* Q, int source, int N) {
-    // Vectorizable initialization
-    for (int i = 0; i < N; i++) {
-        D[i] = INT_MAX;
-        Q[i] = 1;
-    }
-    D[source] = 0;
-}
+/* ===================== Bellman-Ford（PIM 标注） ===================== */
 
 // Optimized Bellman-Ford with prefetching
 void bellman_ford_optimized(int source, int* D, int* Q, int* sigma_local,
@@ -142,12 +207,12 @@ void bellman_ford_optimized(int source, int* D, int* Q, int* sigma_local,
     
     initialize_single_source(D, Q, source, N);
     
+    // PIM-BEGIN: 最短路径松弛阶段（Bellman-Ford 全迭代）
+    zsim_PIM_function_begin();
+
     // Relax edges N-1 times
     for (int iter = 0; iter < N - 1; iter++) {
         bool changed = false;
-        
-        // ADDED: Begin PIM function for edge relaxation
-        zsim_PIM_function_begin();
         
         for (int v = 0; v < N; v++) {
             // Prefetch next vertex
@@ -186,15 +251,16 @@ void bellman_ford_optimized(int source, int* D, int* Q, int* sigma_local,
             Q[v] = 0;
         }
         
-        // ADDED: End PIM function for edge relaxation
-        zsim_PIM_function_end();
-        
         // Early termination if no changes
         if (!changed) break;
     }
+
+    // PIM-END: 最短路径松弛阶段
+    zsim_PIM_function_end();
 }
 
-// Main worker thread function
+/* ===================== Worker 线程（ROI + PIM 标注） ===================== */
+
 void* do_work(void* args) {
     thread_arg_t* arg = (thread_arg_t*)args;
     ThreadLocal* local = &arg->local;
@@ -220,13 +286,15 @@ void* do_work(void* args) {
     }
     
     pthread_barrier_wait(arg->barrier);
+
+    // ROI-BEGIN: 主计算区域
     zsim_roi_begin();
     
     // Process nodes using work-stealing pattern
     while (true) {
         int node;
         
-        // Atomic node acquisition
+        // Atomic node acquisition（串行分配节点给线程）
         pthread_mutex_lock(arg->node_lock);
         node = *arg->next_node;
         if (node >= N) {
@@ -242,7 +310,7 @@ void* do_work(void* args) {
     
     pthread_barrier_wait(arg->barrier);
     
-    // ADDED: Begin PIM function for sigma aggregation
+    // PIM-BEGIN: σ 聚合阶段（跨线程归约）
     zsim_PIM_function_begin();
     
     // Aggregate sigma values (parallel reduction)
@@ -263,14 +331,14 @@ void* do_work(void* args) {
         }
     }
     
-    // ADDED: End PIM function for sigma aggregation
+    // PIM-END: σ 聚合阶段
     zsim_PIM_function_end();
     
     pthread_barrier_wait(arg->barrier);
     
     // Master thread computes centralities
     if (tid == 0) {
-        // ADDED: Begin PIM function for centrality calculation
+        // PIM-BEGIN: 中心性计算阶段
         zsim_PIM_function_begin();
         
         for (int j = 0; j < N; j++) {
@@ -288,11 +356,14 @@ void* do_work(void* args) {
             }
         }
         
-        // ADDED: End PIM function for centrality calculation
+        // PIM-END: 中心性计算阶段
         zsim_PIM_function_end();
     }
     
     pthread_barrier_wait(arg->barrier);
+
+    // ROI-END: 主计算区域
+    zsim_roi_end();
     
     free(D);
     free(Q);
@@ -300,61 +371,7 @@ void* do_work(void* args) {
     return NULL;
 }
 
-// Initialize random graph
-void init_weights(int N, int DEG, int** W, int** W_index) {
-    // ADDED: Begin PIM function for graph initialization
-    zsim_PIM_function_begin();
-    
-    // Initialize to -1 (vectorizable)
-    for (int i = 0; i < N; i++) {
-        // OPTIMIZED: Use memset for faster initialization
-        memset(W_index[i], -1, DEG * sizeof(int));
-    }
-    
-    // Populate index array
-    for (int i = 0; i < N; i++) {
-        int last = 0;
-        for (int j = 0; j < DEG; j++) {
-            if (W_index[i][j] == -1) {
-                int neighbor = i + j;
-                if (neighbor > last && neighbor < N) {
-                    W_index[i][j] = neighbor;
-                    last = neighbor;
-                } else if (last < N - 1) {
-                    W_index[i][j] = last + 1;
-                    last = W_index[i][j];
-                }
-            } else {
-                last = W_index[i][j];
-            }
-            
-            if (W_index[i][j] >= N) {
-                W_index[i][j] = N - 1;
-            }
-        }
-    }
-    
-    // Populate cost array
-    for (int i = 0; i < N; i++) {
-        // OPTIMIZED: Prefetch next row for better cache performance
-        if (i + PREFETCH_DIST < N) {
-            prefetch_write(W_index[i + PREFETCH_DIST]);
-            prefetch_write(W[i + PREFETCH_DIST]);
-        }
-        
-        for (int j = 0; j < DEG; j++) {
-            double v = drand48();
-            if (W_index[i][j] == i) {
-                W[i][j] = 0;
-            } else {
-                W[i][j] = (int)(v * 10) + 1;
-            }
-        }
-    }
-    
-    // ADDED: End PIM function for graph initialization
-    zsim_PIM_function_end();
-}
+/* ===================== main ===================== */
 
 int main(int argc, char** argv) {
     if (argc < 4) {
@@ -362,8 +379,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     
-    const int P = atoi(argv[1]);
-    const int N = atoi(argv[2]);
+    const int P   = atoi(argv[1]);
+    const int N   = atoi(argv[2]);
     const int DEG = atoi(argv[3]);
     
     printf("Configuration: %d threads, %d vertices, degree %d\n", P, N, DEG);
@@ -388,11 +405,11 @@ int main(int argc, char** argv) {
     }
     
     // Initialize
-    memset(state->avg, 0, N * sizeof(int));
+    memset(state->avg,   0, N * sizeof(int));
     memset(state->delta, 0, N * sizeof(double));
     
     // Allocate graph arrays (temporary, for building compact graph)
-    int** W = (int**)malloc(N * sizeof(int*));
+    int** W       = (int**)malloc(N * sizeof(int*));
     int** W_index = (int**)malloc(N * sizeof(int*));
     
     for (int i = 0; i < N; i++) {
@@ -416,10 +433,10 @@ int main(int argc, char** argv) {
         memset(state->sigma[i], 0, N * sizeof(int));
     }
     
-    // Initialize graph
+    // Initialize graph (PIM 标注在 init_weights 内部)
     init_weights(N, DEG, W, W_index);
     
-    // Build compact graph
+    // Build compact graph (PIM 标注在 build_compact_graph 内部)
     CompactGraph* graph = build_compact_graph(N, DEG, W, W_index);
     
     // Free temporary arrays
@@ -441,21 +458,21 @@ int main(int argc, char** argv) {
     
     // Setup threads
     thread_arg_t* thread_args = (thread_arg_t*)malloc(P * sizeof(thread_arg_t));
-    pthread_t* threads = (pthread_t*)malloc(P * sizeof(pthread_t));
+    pthread_t* threads        = (pthread_t*)malloc(P * sizeof(pthread_t));
     
     int vertices_per_thread = (N + P - 1) / P;
     
     for (int j = 0; j < P; j++) {
-        thread_args[j].local.tid = j;
+        thread_args[j].local.tid   = j;
         thread_args[j].local.start = j * vertices_per_thread;
-        thread_args[j].local.stop = (j + 1) * vertices_per_thread;
+        thread_args[j].local.stop  = (j + 1) * vertices_per_thread;
         if (thread_args[j].local.stop > N) {
             thread_args[j].local.stop = N;
         }
         
-        thread_args[j].graph = graph;
-        thread_args[j].state = state;
-        thread_args[j].barrier = &barrier;
+        thread_args[j].graph     = graph;
+        thread_args[j].state     = state;
+        thread_args[j].barrier   = &barrier;
         thread_args[j].node_lock = &node_lock;
         thread_args[j].next_node = &next_node;
     }
@@ -503,9 +520,3 @@ int main(int argc, char** argv) {
     
     return 0;
 }
-
-
-
-
-
-
