@@ -4,3 +4,4 @@ CRONO,BFS,do_work,PIM_ROOT/CRONO/apps/bfs/bfs 0 4 10 10
 CRONO,BFS_OPT,do_work,PIM_ROOT/CRONO/apps/bfs/bfs_alt 0 4 10 10
 CRONO,BC,do_work,PIM_ROOT/CRONO/apps/bc/bc 4 10 10
 CRONO,BC_OPT,do_work,PIM_ROOT/CRONO/apps/bc/bc_atomic 4 10 10
+CRONO,Connected_Components,do_work,PIM_ROOT/CRONO/apps/connected_components/connected_components_lock 0 1 10 10
