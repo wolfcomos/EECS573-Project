@@ -1,5 +1,5 @@
 
-TRGS = connected_components_lock connected_components_atomic
+TRGS = connected_components_lock connected_components_pim
 
 LIBS += -lpthread -lrt
 
@@ -9,7 +9,9 @@ CXXFLAGS += -Wall -Werror
 all: $(TRGS)
 
 connected_components_lock: connected_components_lock.cc
+connected_components_pim: connected_components_pim.cc
 connected_components_atomic: connected_components_atomic.cc
+
 
 clean:
 	rm -f $(TRGS) *.o *.dot
